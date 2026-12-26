@@ -1,0 +1,45 @@
+# Installs a release on a clean Mac as a person would, saves a memory and recalls it. Started by hand.
+name: Try a release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to try, such as v0.1.0. Empty for the newest
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download it and check its sum
+        run: |
+          gh release download ${TAG:+"$TAG"} --dir files --pattern Onemory.dmg --pattern SHA256SUMS
+          cd files && shasum -a 256 -c SHA256SUMS
+      - name: Put it into Applications
+        run: |
+          mkdir "$RUNNER_TEMP/dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" files/Onemory.dmg
+          ditto "$RUNNER_TEMP/dmg/Onemory.app" /Applications/Onemory.app
+          hdiutil detach "$RUNNER_TEMP/dmg"
+          codesign --verify --deep --strict /Applications/Onemory.app
+      - name: Save a memory, recall it, connect a tool, open the window
+        run: /Applications/Onemory.app/Contents/MacOS/onemory-node tests/try-app.mjs /Applications/Onemory.app "${TAG#v}"
+      - name: Take a picture of the window
+        if: always()
+        run: |
+          mkdir -p look
+          open /Applications/Onemory.app && sleep 15
+          screencapture -x look/screen.png
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: look
+          path: look
