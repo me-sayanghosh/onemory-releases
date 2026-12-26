@@ -1,0 +1,14 @@
+name: An idea
+description: Something Onemory could do, or do better
+body:
+  - type: textarea
+    id: situation
+    attributes:
+      label: What were you trying to do?
+      description: The situation helps more than the solution. Everyone can read this, so leave out anything private.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would have helped?

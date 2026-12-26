@@ -1,0 +1,33 @@
+name: Something is off
+description: Onemory does not do what it should
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The end of the [guide](https://github.com/me-sayanghosh/onemory-releases/blob/main/GUIDE.md#when-something-is-off) may have the answer already.
+
+        **Everyone can read this.** Leave out your key (token), your passwords and what your memories say.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: What you did, step by step.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of Onemory (About Onemory) and macOS (About This Mac).
+      placeholder: Onemory 0.1.0, macOS 15.2, M2
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Which AI tool, if it is about one?
+      placeholder: Claude Code 2.1
