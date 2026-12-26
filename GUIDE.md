@@ -111,7 +111,10 @@ model in it. So a question in your own memory page brings back the memories them
 are made by simple rules, and summaries and insights stay off. Your AI tools are language models already, and write their
 answers from what they find.
 
-The app has no switch yet to add a language model on your Mac.
+You can add one with [Ollama](https://ollama.com/download), a free app that runs language models on your Mac. Download a
+model in Ollama, then open the settings of your memory page and, under "On this computer", turn on "Use a language model". It
+is off until you do. It then answers questions in words, picks better labels, and writes summaries and insights. Onemory
+only offers models that run on your Mac. Ollama's cloud models are left out, because your memories would leave it.
 
 ## Use it everywhere
 
