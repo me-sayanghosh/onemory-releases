@@ -43,11 +43,22 @@ function Look($Name, $Seconds, $Browser = "") {
 }
 function End($P) { Stop-Process -Id $P.Id -Force; $n = 0; while (Get-Process msedgewebview2 -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 100; $n++; if ($n -gt 300) { break } }; "web views gone after $($n / 10) s" }
 Start-Process (Resolve-Path $Installer) /S -Wait
-$R = Look "1-clean" 21; $R | Where-Object { $_ -is [string] }; End $R[-1]
-$R = Look "2-clean-with-port" 21 "--remote-debugging-port=9333"; $R | Where-Object { $_ -is [string] }
-Stop-Process -Id $R[-1].Id -Force; "web views when it starts again: $(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count)"
-$R = Look "3-at-once-same" 21 "--remote-debugging-port=9333"; $R | Where-Object { $_ -is [string] }
-Stop-Process -Id $R[-1].Id -Force; "web views when it starts again: $(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count)"
-$R = Look "4-at-once-other-arguments" 60; $R | Where-Object { $_ -is [string] }; End $R[-1]
-"`n== the log"; Get-ChildItem -Recurse "$App\logs" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName; Get-Content $_ -Tail 60 }
+function Command { Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object { $_.CommandLine -notmatch "--type=" } | ForEach-Object { "browser $($_.ProcessId): $($_.CommandLine)" } }
+function Page { try { (Invoke-RestMethod http://127.0.0.1:9333/json/list -TimeoutSec 5) | ForEach-Object { "page $($_.type) $($_.url)" } } catch { "no page: $_" } }
+function Say($R) { $R | Where-Object { $_ -is [string] } }
+$Me = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+"administrator: $($Me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+$P = "--remote-debugging-port=9333"
+$R = Look "1-environment" 9 $P; Say $R; Command; End $R[-1]
+foreach ($Root in "HKCU:", "HKLM:") {
+  $Key = "$Root\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+  $null = New-Item -Force $Key; $null = New-ItemProperty -Force $Key -Name "onemory-desktop.exe" -Value $P
+  $R = Look "2-registry-$($Root.Trim(':'))" 9; Say $R; Command; Page
+  Stop-Process -Id $R[-1].Id -Force; Remove-Item -Recurse $Key
+  $R = Look "3-at-once-without-$($Root.Trim(':'))" 45; Say $R; Command; End $R[-1]
+}
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $P
+runas.exe /trustlevel:0x20000 "$App\onemory-desktop.exe"; Start-Sleep 12; "== plain user"; Command; Page
+Get-Process onemory-desktop -ErrorAction SilentlyContinue | ForEach-Object { [Win]::All($_.Id) }
+"`n== the log"; Get-ChildItem -Recurse "$App\logs" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName; Get-Content $_ | Where-Object { $_ -notmatch "favicon" } }
 exit 0
