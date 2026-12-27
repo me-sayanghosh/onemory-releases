@@ -1,0 +1,28 @@
+# Temporary: what the app's windows do on Windows. Started by hand.
+name: Look at Windows
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to look at
+        required: true
+permissions:
+  contents: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag }}
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: sh tests/get.sh Onemory-Windows.exe
+      - shell: pwsh
+        run: ./tests/look-windows.ps1 files/Onemory-Windows.exe "$env:GITHUB_WORKSPACE\look"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: look
+          path: look
