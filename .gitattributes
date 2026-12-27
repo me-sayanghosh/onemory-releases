@@ -1,0 +1,2 @@
+# Git Bash on Windows reads these only with Unix line ends.
+*.sh text eol=lf

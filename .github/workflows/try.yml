@@ -1,4 +1,5 @@
-# Installs a release on a clean Mac as a person would, saves a memory and recalls it. Started by hand.
+# Installs a release on clean computers as a person would, saves a memory and recalls it. Started by hand.
+# A file that the release does not have is skipped, and the summary of the run says so.
 name: Try a release
 on:
   workflow_dispatch:
@@ -10,8 +11,14 @@ on:
 permissions:
   contents: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  TAG: ${{ inputs.tag }}
+  # A test release such as v0.1.0-test.1 holds an app that says 0.1.0.
+
 jobs:
   macos:
+    name: ${{ matrix.file }} on ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
@@ -20,16 +27,13 @@ jobs:
           - { runner: macos-15-intel, file: Onemory-Intel.dmg }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v5
       - name: Download it and check its sum
-        run: |
-          gh release download ${TAG:+"$TAG"} --dir files --pattern ${{ matrix.file }} --pattern SHA256SUMS
-          cd files && shasum -a 256 --ignore-missing -c SHA256SUMS
+        id: get
+        run: sh tests/get.sh ${{ matrix.file }}
       - name: Put it into Applications
+        if: steps.get.outputs.there == 'yes'
         run: |
           mkdir "$RUNNER_TEMP/dmg"
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" files/${{ matrix.file }}
@@ -37,15 +41,65 @@ jobs:
           hdiutil detach "$RUNNER_TEMP/dmg"
           codesign --verify --deep --strict /Applications/Onemory.app
       - name: Save a memory, recall it, connect a tool, open the window
-        run: /Applications/Onemory.app/Contents/MacOS/onemory-node tests/try-app.mjs /Applications/Onemory.app "${TAG#v}"
+        if: steps.get.outputs.there == 'yes'
+        run: |
+          sysctl -n machdep.cpu.brand_string; sw_vers
+          version=${TAG#v}
+          /Applications/Onemory.app/Contents/MacOS/onemory-node tests/try-app.mjs /Applications/Onemory.app "${version%%-*}"
       - name: Take a picture of the window
-        if: always()
+        if: always() && steps.get.outputs.there == 'yes'
         run: |
           mkdir -p look
           open /Applications/Onemory.app && sleep 15
           screencapture -x look/screen.png
       - uses: actions/upload-artifact@v5
-        if: always()
+        if: always() && steps.get.outputs.there == 'yes'
+        with:
+          name: look-${{ matrix.runner }}
+          path: look
+
+  windows:
+    name: Onemory-Windows.exe on windows-latest
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download it and check its sum
+        id: get
+        shell: bash
+        run: sh tests/get.sh Onemory-Windows.exe
+      - name: Install it, save a memory, recall it, open the window, remove it
+        if: steps.get.outputs.there == 'yes'
+        shell: pwsh
+        run: ./tests/try-windows.ps1 -Installer files/Onemory-Windows.exe -Version ($env:TAG -replace "^v|-.*$", "") -Pictures "$env:GITHUB_WORKSPACE\look"
+      - uses: actions/upload-artifact@v5
+        if: always() && steps.get.outputs.there == 'yes'
+        with:
+          name: look-windows-latest
+          path: look
+
+  linux:
+    name: Onemory-Linux on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download them and check their sums
+        id: get
+        run: sh tests/get.sh Onemory-Linux.deb Onemory-Linux.AppImage
+      - name: Install it, save a memory, recall it, open the window, remove it
+        if: steps.get.outputs.there == 'yes'
+        env:
+          SHOTS: look
+        run: |
+          version=${TAG#v}
+          bash tests/try-linux.sh files "${version%%-*}"
+      - uses: actions/upload-artifact@v5
+        if: always() && steps.get.outputs.there == 'yes'
         with:
           name: look-${{ matrix.runner }}
           path: look
