@@ -12,7 +12,13 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, file: Onemory.dmg }
+          - { runner: macos-15-intel, file: Onemory-Intel.dmg }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
@@ -21,12 +27,12 @@ jobs:
       - uses: actions/checkout@v5
       - name: Download it and check its sum
         run: |
-          gh release download ${TAG:+"$TAG"} --dir files --pattern Onemory.dmg --pattern SHA256SUMS
-          cd files && shasum -a 256 -c SHA256SUMS
+          gh release download ${TAG:+"$TAG"} --dir files --pattern ${{ matrix.file }} --pattern SHA256SUMS
+          cd files && shasum -a 256 --ignore-missing -c SHA256SUMS
       - name: Put it into Applications
         run: |
           mkdir "$RUNNER_TEMP/dmg"
-          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" files/Onemory.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" files/${{ matrix.file }}
           ditto "$RUNNER_TEMP/dmg/Onemory.app" /Applications/Onemory.app
           hdiutil detach "$RUNNER_TEMP/dmg"
           codesign --verify --deep --strict /Applications/Onemory.app
@@ -41,5 +47,5 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: look
+          name: look-${{ matrix.runner }}
           path: look

@@ -12,10 +12,12 @@ If the download page is empty, the first version is not out yet.
 
 ## Install
 
-You need a Mac with Apple silicon (M1 or newer) and macOS 13.5 or later.
+You need a Mac with macOS 13.5 or later. **About This Mac** in the Apple menu says which processor yours has.
 
-1. Download [Onemory.dmg](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory.dmg) and
-   open it.
+1. For Apple silicon (M1 or newer), download [Onemory.dmg](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory.dmg).
+   For an Intel processor, download
+   [Onemory-Intel.dmg](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory-Intel.dmg).
+   Open the file.
 2. Drag Onemory onto Applications, and open it from there.
 3. macOS stops it the first time. Close that message, open **System Settings, Privacy & Security**, scroll down to
    Onemory and click **Open Anyway**.
@@ -32,12 +34,13 @@ Each release lists the SHA-256 of its files in `SHA256SUMS`. With it beside your
 shasum -a 256 --ignore-missing -c SHA256SUMS
 ```
 
-It should say `Onemory.dmg: OK`. This shows that the file arrived whole and is the one on the release page. It does not
+It should say `OK` after the name of your file. This shows that the file arrived whole and is the one on the release page. It does not
 replace a signature from Apple.
 
 ## Not there yet
 
-- **Windows, Linux and Macs with an Intel processor.** There is no download for them.
+- **Windows and Linux.** There is no download for them.
+- **A test on an Intel Mac.** The Intel app has only been tried on a Mac with Apple silicon, which translates it.
 - **Updates by themselves.** "Check for updates" tells you about a new version and opens this page.
 - **Phones, ChatGPT and claude.ai.** They cannot reach your computer. For those there is
   ["Use it everywhere"](GUIDE.md#use-it-everywhere), a second copy in your own Cloudflare account.
