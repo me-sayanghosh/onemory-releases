@@ -37,6 +37,7 @@ $Cursor = Join-Path $env:USERPROFILE ".cursor\mcp.json"
 $Codex = Join-Path $env:USERPROFILE ".codex\config.toml"
 $Port = 9333
 $script:Failed = 0
+$KeptLog = ""
 
 function Check($Ok, [string]$What) {
   if ($Ok) { Write-Host "ok  $What" } else { Write-Host "FAILED  $What"; $script:Failed++ }
@@ -94,6 +95,8 @@ public static class TryScreen {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr one, IntPtr two);
+  public static void Close(IntPtr window) { PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static TryWindow[] Of(uint program) {
     var found = new List<TryWindow>();
     EnumWindows((window, nothing) => {
@@ -142,6 +145,8 @@ $PortKey = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArg
 $PortArgument = "--remote-debugging-port=$Port"
 $Administrator = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 function Get-WebViews { @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object { "$($_.CommandLine)".Contains("dev.onemory.desktop") }) }
+function Get-Message { Get-Windows | Where-Object { $_.Kind -eq "#32770" } | Select-Object -First 1 }
+function Get-WebViewMessage { Get-WebViews | ForEach-Object { [TryScreen]::Of($_.ProcessId) } | Where-Object { $_.Kind -eq "#32770" -or $_.Title -match "data directory" } | Select-Object -First 1 }
 function Start-App { Start-Process -FilePath $Desktop }
 function Stop-App {
   Get-Running "onemory-desktop" | Stop-Process -Force
@@ -155,6 +160,7 @@ foreach ($Path in $App, $Data, $Settings) {
 $Installer = (Resolve-Path $Installer).Path
 if (-not $TryApp) { $TryApp = @("try-app.mjs", "..\try-app.mjs") | ForEach-Object { Join-Path $PSScriptRoot $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1 }
 $null = New-Item -ItemType Directory -Force $Pictures
+$TryPage = Join-Path $PSScriptRoot "try-windows-app.mjs"
 Write-Host "PowerShell $($PSVersionTable.PSVersion) on $([Environment]::OSVersion.VersionString)"
 
 # What a person with these tools has, with something of their own in each.
@@ -191,7 +197,7 @@ try {
   Write-Host "`nThe first start"
   Start-App
   Save-Picture "1-welcome"
-  & $Node (Join-Path $PSScriptRoot "try-windows-app.mjs") $Port first
+  & $Node $TryPage $Port first
   Check ($LASTEXITCODE -eq 0) "the app does what its buttons say"
   Save-Picture "2-settings"
   if (-not (Wait-Until 20 { Test-Healthy })) { throw "the memory does not run in $Data" }
@@ -209,7 +215,7 @@ try {
   $null = Invoke-Memory "/capture" @{ content = "The bicycle lock opens with the year of the first moon landing."; source = "try" }
   Check ((Invoke-Memory "/count").count -ge 1) "it holds a memory"
 
-  & $Node (Join-Path $PSScriptRoot "try-windows-app.mjs") $Port memory
+  & $Node $TryPage $Port memory
   Check ($LASTEXITCODE -eq 0) "the memory opens in a window of its own"
   Save-Picture "3-memory" 1000
 
@@ -250,31 +256,42 @@ try {
   Check (Wait-Until 15 { -not (Get-Process -Id $OldPid -ErrorAction SilentlyContinue) }) "the memory ends when the app is killed"
   Check (-not (Test-Path (Join-Path $Data "server.json"))) "and closes its files before it does"
 
+  Write-Host "`nQuick restarts"
+  foreach ($Time in 1..3) {
+    Start-App
+    & $Node $TryPage $Port shows
+    Check ($LASTEXITCODE -eq 0) "start ${Time}: the memory is in the window"
+    if ($Time -lt 3) { Get-Running "onemory-desktop" | Stop-Process -Force }
+  }
+  Stop-App
+
   Write-Host "`nA window that cannot open"
-  $null = Wait-Until 30 { -not (Get-WebViews) }
-  # A file where WebView2 wants its folder.
+  # A file where WebView2 wants its folder. It says so itself, in a message of its own process, and our window stays
+  # empty until somebody presses OK there.
   $WebFolder = Join-Path $env:LOCALAPPDATA "dev.onemory.desktop\EBWebView"
   Rename-Item $WebFolder "EBWebView-kept"
   Write-Text $WebFolder "in the way"
   Start-App
-  Check (Wait-Until 60 { Test-Healthy }) "the memory runs without the window"
+  $Theirs = Wait-Until 60 { Get-WebViewMessage }
+  Check $Theirs "WebView2 says what is wrong: $($Theirs.Title)"
+  Check (Wait-Until 20 { Test-Healthy }) "the memory runs all the same"
+  $null = Save-Screen "4-message-of-webview2"
   Start-Sleep -Seconds 4
-  Check (-not (Get-AppWindow)) "the window does not open while something is in its way"
-  Remove-Item $WebFolder
-  Rename-Item (Join-Path $env:LOCALAPPDATA "dev.onemory.desktop\EBWebView-kept") "EBWebView"
-  Check (Wait-Until 20 { Get-AppWindow }) "it opens by itself when the way is free"
-  Save-Picture "4-after-waiting"
-  Stop-App
-  Rename-Item $WebFolder "EBWebView-kept"
-  Write-Text $WebFolder "in the way"
-  Start-App
-  $Says = Wait-Until 60 { Get-Windows | Where-Object { $_.Kind -eq "#32770" } | Select-Object -First 1 }
-  Check $Says "a message says so when it stays that way: $($Says.Title)"
+  if ($Theirs) { [TryScreen]::Close($Theirs.Handle) }
+  $Ours = Wait-Until 20 { Get-Message }
+  Check $Ours "then Onemory says it too: $($Ours.Title)"
+  Start-Sleep -Seconds 2
+  Check (-not (Get-WebViewMessage)) "and WebView2 does not say it again"
+  Check (-not (Get-AppWindow | Where-Object { $_.Kind -eq "Tauri Window" })) "no empty window stays"
   $null = Save-Screen "5-message"
-  Get-Running "onemory-desktop" | Stop-Process -Force
-  $null = Wait-Until 30 { -not (Get-WebViews) }
+  Check (Wait-Until 20 { -not (Get-WebViews) }) "nothing of WebView2 stays"
   Remove-Item $WebFolder
   Rename-Item (Join-Path $env:LOCALAPPDATA "dev.onemory.desktop\EBWebView-kept") "EBWebView"
+  if ($Ours) { [TryScreen]::Close($Ours.Handle) }
+  Start-App
+  & $Node $TryPage $Port shows
+  Check ($LASTEXITCODE -eq 0) "when the way is free, opening Onemory again shows the memory"
+  Stop-App
 
   Write-Host "`nInstalling over a running app"
   Start-App
@@ -293,6 +310,9 @@ try {
   Check ((Invoke-Memory "/count").count -ge 1) "and the memory is still there"
 
   Write-Host "`nUninstalling while it runs"
+  # Uninstalling takes the app's log away.
+  $KeptLog = Join-Path $Pictures "onemory.log"
+  Copy-Item (Join-Path $App "logs\onemory.log") $KeptLog -ErrorAction SilentlyContinue
   $null = Invoke-Program (Join-Path $App "uninstall.exe") @("/S") 300
   # It goes on in a copy of itself.
   Check (Wait-Until 180 { -not (Test-Path $UninstallKey) }) "Windows no longer lists it"
@@ -315,9 +335,9 @@ try {
 if ($script:Failed) {
   $null = Save-Screen "9-at-the-end"
   Get-Windows | ForEach-Object { Write-Host "window '$($_.Title)', $($_.Kind), $($_.Width) x $($_.Height)" }
-  # The app takes keys and addresses out of its log. The memory in here is the one made above.
-  foreach ($Log in (Join-Path $App "logs\onemory.log"), (Join-Path $Data "logs\onemory.log")) {
-    if (Test-Path $Log) { Write-Host "`n$Log"; Get-Content $Log -Tail 60 } else { Write-Host "`nThere is no $Log" }
+  # The app has no log when it had nothing to say. It takes keys and addresses out of it. The memory in here is the one made above.
+  foreach ($Log in $KeptLog, (Join-Path $App "logs\onemory.log"), (Join-Path $Data "logs\onemory.log")) {
+    if ($Log -and (Test-Path $Log)) { Write-Host "`n$Log"; Get-Content $Log -Tail 60 } else { Write-Host "`nThere is no $Log" }
   }
   Write-Host "`n$($script:Failed) FAILED"
   exit 1
