@@ -1,6 +1,7 @@
 # Installs a release on clean computers as a person would, saves a memory and recalls it. Started by hand.
 # A file that the release does not have is skipped, and the summary of the run says so.
 name: Try a release
+run-name: Try ${{ inputs.tag }}
 on:
   workflow_dispatch:
     inputs:
