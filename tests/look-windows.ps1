@@ -45,7 +45,7 @@ function Shot($Name) {
 }
 function Watch($Name) {
   $Began = Get-Date; $P = Start-Process $Exe -PassThru
-  foreach ($Wait in 1, 1, 2, 4) {
+  foreach ($Wait in 1, 3) {
     Start-Sleep $Wait
     $Seen = [Win]::All($P.Id); $W = Words
     "$Name after $([int]((Get-Date) - $Began).TotalMilliseconds) ms: ended $($P.HasExited), web views $(@(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count), $Seen, words $($W.Length): $($W.Substring(0, [Math]::Min(150, $W.Length)))"
@@ -55,9 +55,9 @@ function Watch($Name) {
 Start-Process (Resolve-Path $Installer) /S -Wait
 $Settings = "$env:APPDATA\dev.onemory.desktop"; $null = New-Item -ItemType Directory -Force $Settings
 '{"started":true}' | Set-Content "$Settings\preferences.json"
-foreach ($n in 1..6) { Watch "kill-$n"; Stop-Process -Name onemory-desktop -Force }
+foreach ($n in 1..14) { Watch "kill-$n"; Stop-Process -Name onemory-desktop -Force }
 Watch "before-update"
-foreach ($n in 1..6) { Start-Process (Resolve-Path $Installer) /S -Wait; Watch "update-$n" }
+foreach ($n in 1..14) { Start-Process (Resolve-Path $Installer) /S -Wait; Watch "update-$n" }
 "`n== the log"; Get-Content "$App\logs\onemory.log" -ErrorAction SilentlyContinue
 "== window state"; Get-ChildItem $Settings, "$env:LOCALAPPDATA\dev.onemory.desktop" -File | ForEach-Object { $_.FullName; Get-Content $_ }
 exit 0

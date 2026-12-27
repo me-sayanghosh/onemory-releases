@@ -1,6 +1,6 @@
-# Temporary: the Windows part of try.yml in Windows PowerShell 5.1.
+# Temporary: the Windows part of try.yml in Windows PowerShell 5.1, and many quick starts and updates.
 name: Look at Windows
-run-name: Windows PowerShell 5.1 ${{ inputs.tag }}
+run-name: Look at Windows ${{ inputs.tag }}
 on:
   workflow_dispatch:
     inputs:
@@ -13,7 +13,21 @@ env:
   GH_TOKEN: ${{ github.token }}
   TAG: ${{ inputs.tag }}
 jobs:
-  look:
+  shell51:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: sh tests/get.sh Onemory-Windows.exe
+      - shell: powershell
+        run: ./tests/try-windows.ps1 -Installer files/Onemory-Windows.exe -Version ($env:TAG -replace "^v|-.*$", "") -Pictures "$env:GITHUB_WORKSPACE\look"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: look-51
+          path: look
+  many:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -25,5 +39,5 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: look
+          name: look-many
           path: look
