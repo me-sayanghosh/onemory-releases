@@ -13,7 +13,8 @@ env:
   GH_TOKEN: ${{ github.token }}
   TAG: ${{ inputs.tag }}
 jobs:
-  look:
+  shell51:
+    if: "!endsWith(inputs.tag, 'test.1')"
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -27,3 +28,17 @@ jobs:
         with:
           name: look
           path: look
+  held:
+    strategy:
+      matrix:
+        tag: [v0.1.0-test.1, "${{ inputs.tag }}"]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ matrix.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: sh tests/get.sh Onemory-Windows.exe
+      - shell: pwsh
+        run: ./tests/look-windows.ps1 files/Onemory-Windows.exe
