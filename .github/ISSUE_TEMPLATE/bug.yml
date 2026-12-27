@@ -22,8 +22,8 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Of Onemory (About Onemory) and macOS (About This Mac).
-      placeholder: Onemory 0.1.0, macOS 15.2, M2
+      description: Of Onemory (About Onemory) and of your system.
+      placeholder: Onemory 0.1.0, macOS 15.2 on M2, or Windows 11, or Ubuntu 24.04 with the .deb
     validations:
       required: true
   - type: input

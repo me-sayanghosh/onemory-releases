@@ -8,39 +8,84 @@ It is kept in a file on your own computer, and it needs no account and no intern
 **[Download](https://github.com/me-sayanghosh/onemory-releases/releases/latest)** ·
 [Guide](GUIDE.md)
 
-If the download page is empty, the first version is not out yet.
-
 ## Install
 
-You need a Mac with macOS 13.5 or later. **About This Mac** in the Apple menu says which processor yours has.
+| Your computer | File |
+|---|---|
+| Mac with Apple silicon (M1 or newer), macOS 13.5 or later | [Onemory.dmg](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory.dmg) |
+| Mac with an Intel processor, macOS 13.5 or later | [Onemory-Intel.dmg](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory-Intel.dmg) |
+| Windows 10 or 11, 64-bit | [Onemory-Windows.exe](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory-Windows.exe) |
+| Ubuntu 22.04 or later, Debian 12 or later, 64-bit | [Onemory-Linux.deb](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory-Linux.deb) |
+| Fedora and other Linux from 2022 or later, 64-bit, as one file that needs no installing | [Onemory-Linux.AppImage](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory-Linux.AppImage) |
 
-1. For Apple silicon (M1 or newer), download [Onemory.dmg](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory.dmg).
-   For an Intel processor, download
-   [Onemory-Intel.dmg](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/Onemory-Intel.dmg).
-   Open the file.
-2. Drag Onemory onto Applications, and open it from there.
-3. macOS stops it the first time. Close that message, open **System Settings, Privacy & Security**, scroll down to
-   Onemory and click **Open Anyway**.
+The files for Windows and Linux are made for processors by Intel and AMD.
 
-macOS does that because Apple has not checked the app: a check needs a developer account that costs money every year.
-You are asked once for every version you download. If you would like to be sure that the file is the one published here,
-check it first.
+macOS and Windows stop Onemory the first time, because it has no certificate that Apple or Microsoft knows. Those cost
+money every year. If you would like to be sure that the file is the one published here,
+[check it](#check-a-download) first.
+
+### On a Mac
+
+**About This Mac** in the Apple menu says which processor yours has.
+
+1. Open the file, drag Onemory onto Applications, and open it from there.
+2. macOS stops it. Close that message, open **System Settings, Privacy & Security**, scroll down to Onemory and click
+   **Open Anyway**. You are asked once for every version you download.
+
+### On Windows
+
+1. Open `Onemory-Windows.exe`. If your browser asks whether to keep the file, keep it.
+2. Windows stops it. Click **More info**, then **Run anyway**.
+3. Go through the installer. It installs Onemory for your account only, so it needs no administrator. Then open Onemory
+   from the Start menu.
+
+### On Linux
+
+On Ubuntu and Debian, open a terminal in the folder with the file and install it. Then open Onemory from your
+applications:
+
+```sh
+sudo apt install ./Onemory-Linux.deb
+```
+
+The AppImage needs no installing. Move it to a folder where it can stay, open a terminal there, allow it to run, and
+start it:
+
+```sh
+chmod +x Onemory-Linux.AppImage
+./Onemory-Linux.AppImage
+```
 
 ## Check a download
 
-Each release lists the SHA-256 of its files in `SHA256SUMS`. With it beside your download:
+Each release lists the SHA-256 of its files in [`SHA256SUMS`](https://github.com/me-sayanghosh/onemory-releases/releases/latest/download/SHA256SUMS).
+Put that file beside your download, and open a terminal in the same folder.
+
+On a Mac:
 
 ```sh
 shasum -a 256 --ignore-missing -c SHA256SUMS
 ```
 
-It should say `OK` after the name of your file. This shows that the file arrived whole and is the one on the release page. It does not
-replace a signature from Apple.
+On Linux:
+
+```sh
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+Either should say `OK` after the name of your file. On Windows, in PowerShell:
+
+```powershell
+Get-FileHash Onemory-Windows.exe
+```
+
+Compare the hash with the line for that file in `SHA256SUMS`. Capital and small letters mean the same.
+
+This shows that the file arrived whole and is the one on the release page. It does not replace a signature.
 
 ## Not there yet
 
-- **Windows and Linux.** There is no download for them.
-- **A test on an Intel Mac.** The Intel app has only been tried on a Mac with Apple silicon, which translates it.
+- **ARM processors under Windows and Linux.** There is no file for them.
 - **Updates by themselves.** "Check for updates" tells you about a new version and opens this page.
 - **Phones, ChatGPT and claude.ai.** They cannot reach your computer. For those there is
   ["Use it everywhere"](GUIDE.md#use-it-everywhere), a second copy in your own Cloudflare account.

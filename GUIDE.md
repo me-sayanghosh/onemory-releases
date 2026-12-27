@@ -14,10 +14,17 @@
 
 ## The first start
 
-Install Onemory [as the front page says](README.md#install), open it from Applications and click **Start my memory**.
-There is no account to make and no password to choose: this makes your memory, an empty file on your Mac.
+Install Onemory [as the front page says](README.md#install), open it and click **Start my memory**.
+There is no account to make and no password to choose: this makes your memory, an empty file on your computer.
 
-Onemory then lives in the menu bar. Closing its window does not stop it, because your tools need it. Its menu has:
+Closing the window of Onemory does not stop it, because your tools need it. Its icon and its menu stay
+
+- on a Mac, in the menu bar at the top,
+- on Windows, beside the clock, perhaps behind the small arrow there,
+- on Linux, in the tray, where your desktop has one. Some desktops, such as GNOME on Debian, have none. Open Onemory again
+  to get its window back. The **Memory** menu at the top of that window has the same entries.
+
+The menu has:
 
 - **Open my memory**: the page where you read, search, add and change memories yourself.
 - **Connect your tools…**: see below.
@@ -34,17 +41,19 @@ meanwhile, quit it and open it again.
 | Tool | Where the entry goes | Can save sessions |
 |---|---|---|
 | Claude Code | `~/.claude.json` | yes |
-| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` | no |
+| Claude Desktop | on a Mac `~/Library/Application Support/Claude/claude_desktop_config.json`, on Windows its `claude_desktop_config.json` | no |
 | Codex | `~/.codex/config.toml` | yes |
 | Cursor | `~/.cursor/mcp.json` | yes |
 | Devin | its `mcp_config.json` | yes |
 | OpenCode | `~/.config/opencode/opencode.json` | yes |
 
+`~` is your own user folder. On Windows that is `%USERPROFILE%`, usually `C:\Users\` and your name.
+
 **Save sessions by itself** is a choice of its own. With it, the tool begins each session with what you remember about the
 project, and at the end saves the last few messages. Things that look like passwords or keys are taken out first, but
 that catches common forms only, so leave it off where you work with secrets.
 
-**Any other tool on this Mac** that speaks MCP, such as Gemini CLI or VS Code, can be connected by hand. Under **Any
+**Any other tool on this computer** that speaks MCP, such as Gemini CLI or VS Code, can be connected by hand. Under **Any
 other tool** the window copies what it needs: the address, usually `http://127.0.0.1:4277/mcp`, and the key, which goes in
 as a bearer token. For a tool that starts a program instead, copy the command. The key opens your whole memory. Paste it
 into the tool's settings and nowhere else.
@@ -106,73 +115,102 @@ Neither has the history of your memories or the trash. For a copy with everythin
 
 ## What works without a language model
 
-Saving and finding work fully: a small model for search comes with the app and runs on your Mac. There is no language
+Saving and finding work fully: a small model for search comes with the app and runs on your computer. There is no language
 model in it. So a question in your own memory page brings back the memories themselves and not a written answer, labels
 are made by simple rules, and summaries and insights stay off. Your AI tools are language models already, and write their
 answers from what they find.
 
-You can add one with [Ollama](https://ollama.com/download), a free app that runs language models on your Mac. Download a
+You can add one with [Ollama](https://ollama.com/download), a free app that runs language models on your computer. Download a
 model in Ollama, then open the settings of your memory page and, under "On this computer", turn on "Use a language model". It
 is off until you do. It then answers questions in words, picks better labels, and writes summaries and insights. Onemory
-only offers models that run on your Mac. Ollama's cloud models are left out, because your memories would leave it.
+only offers models that run on your computer. Ollama's cloud models are left out, because your memories would leave it.
 
 ## Use it everywhere
 
-ChatGPT, claude.ai and phones cannot reach a file on your Mac. For them you can put a second copy online, in a Cloudflare
+ChatGPT, claude.ai and phones cannot reach a file on your computer. For them you can put a second copy online, in a Cloudflare
 account of your own. You do not need this for the tools on your computer.
 
 Choose **Use it everywhere** in the Onemory window, then **Set up an online copy**, and follow the steps. You sign in to
 Cloudflare in your browser and choose a password for the copy. When it is ready, **Links and password** shows its address
-and how to connect each service.
+and how to connect each service. The app keeps the password in the password store of your system. On Linux that is GNOME
+Keyring or KDE Wallet, and one of them has to be there.
 
 Before you do, know that:
 
 - **Your memories then also lie on Cloudflare's computers**, and its AI models read them to sort and find them. The
   account is yours; no one who makes Onemory can see into it.
 - Cloudflare has a free plan with daily limits. What you use beyond it, on a paid plan, Cloudflare charges to you.
-- It starts empty. **Copy my memories** sends everything on this Mac to it, and you can do that again later. The two are
-  not kept in sync, and what is saved online does not come back to your Mac.
+- It starts empty. **Copy my memories** sends everything on this computer to it, and you can do that again later. The two are
+  not kept in sync, and what is saved online does not come back to your computer.
 - Anyone with the address and the password can read it. Use a long password that you use nowhere else.
 
 ## Where your data is
 
-| Folder | What is in it |
-|---|---|
-| `~/Library/Application Support/Onemory` | your memory (`memory.db`), its key (`token`) and logs |
-| `~/Library/Application Support/dev.onemory.desktop` | the app's own settings, the programs that save sessions, and copies of your tools' settings from before a change |
-| `~/.config/onemory` | address and key for saving sessions, if you turned that on |
-| `~/.cache/onemory` | sessions that wait to be saved |
-| `~/Library/Logs/Onemory` | the app's log |
+This is your memory (`memory.db`), its key (`token`) and logs:
 
-Only programs on your Mac can reach Onemory, and only with the key. It sends nothing out by itself. But when an AI tool
+| System | Folder |
+|---|---|
+| Mac | `~/Library/Application Support/Onemory` |
+| Windows | `%APPDATA%\Onemory` |
+| Linux | `~/.local/share/onemory` |
+
+These are smaller:
+
+| What is in it | Mac | Windows | Linux |
+|---|---|---|---|
+| the app's own settings, the programs that save sessions, and copies of your tools' settings from before a change | `~/Library/Application Support/dev.onemory.desktop` | `%APPDATA%\dev.onemory.desktop`, `%LOCALAPPDATA%\dev.onemory.desktop` | `~/.config/dev.onemory.desktop`, `~/.local/share/dev.onemory.desktop` |
+| address and key for saving sessions, if you turned that on | `~/.config/onemory` | `%USERPROFILE%\.config\onemory` | `~/.config/onemory` |
+| sessions that wait to be saved | `~/.cache/onemory` | `%USERPROFILE%\.cache\onemory` | `~/.cache/onemory` |
+| the app's log | `~/Library/Logs/Onemory` | `%LOCALAPPDATA%\Onemory\logs` | `~/.local/state/onemory/logs` |
+
+Only programs on your computer can reach Onemory, and only with the key. It sends nothing out by itself. But when an AI tool
 looks something up, what it finds becomes part of your conversation, and goes wherever that tool sends conversations.
 
-The files are not encrypted by Onemory. Turn on FileVault in **System Settings, Privacy & Security** if someone else could
-get hold of your Mac.
+The files are not encrypted by Onemory. If someone else could get hold of your computer, encrypt its disk: with FileVault
+on a Mac, BitLocker or device encryption on Windows, and LUKS on Linux.
 
 ## Remove it completely
 
 1. If you want to keep your memories, [back them up](#save-a-copy-and-bring-it-back).
 2. In **Connect your tools…**, disconnect each one. That takes Onemory out of their settings again.
-3. In **Settings…**, turn off **Open at login**. Then quit Onemory from the menu bar.
-4. Move Onemory from Applications to the Trash.
-5. In Finder, choose **Go, Go to Folder…** and move each of the folders [above](#where-your-data-is) to the Trash.
-   **The first one is your memory.** Once the Trash is empty it is gone.
+3. In **Settings…**, turn off **Open at login**. Then choose **Quit Onemory** in its menu.
+4. Remove the app.
+   - Mac: move Onemory from Applications to the Trash.
+   - Windows: open **Settings, Apps, Installed apps**, find Onemory and choose **Uninstall**.
+   - Linux: run `sudo apt remove onemory`, or delete the AppImage.
+5. Delete the folders [above](#where-your-data-is). **The first one is your memory.** Once the trash is empty it is gone.
+   To get to them, choose **Go, Go to Folder…** in Finder, or type the address into File Explorer, or show hidden files in
+   the file manager of Linux.
 
 If you made an online copy, it is still there. Delete it in your
 [Cloudflare dashboard](https://dash.cloudflare.com): the Worker, its D1 database, its Vectorize index and its KV
-namespace, all with onemory in the name. The password that the app kept for it is in **Keychain Access** under
-`dev.onemory.desktop`.
+namespace, all with onemory in the name. The password that the app kept for it is under `dev.onemory.desktop` in
+**Keychain Access** on a Mac, in **Credential Manager** on Windows, and in the password store of your desktop on Linux.
 
 ## When something is off
 
-**macOS says it cannot check Onemory.** That is expected; see [Install](README.md#install), step 3. If it says the app is
+**macOS says it cannot check Onemory.** That is expected; see [On a Mac](README.md#on-a-mac), step 2. If it says the app is
 damaged, delete it, download it again and [check the file](README.md#check-a-download).
 
-**A tool does not know Onemory.** Look for the Onemory icon in the menu bar, and open the app if it is not there. Then
+**Windows says it protected your PC.** That is expected; see [On Windows](README.md#on-windows), step 2.
+
+**Onemory says that it could not open its window.** Restart the computer and open Onemory again. Your memories are safe.
+
+**Windows blocks Onemory and offers no way to run it.** Smart App Control is on. It lets no unsigned app run and knows no
+exception for one app. Turning it off lowers the protection of the whole computer, so think twice about it for Onemory.
+
+**The AppImage says that FUSE is missing, or does not open.** On Ubuntu and Debian, install the `.deb` file. Elsewhere,
+install `fuse3` with the package manager of your system, or start it without:
+`APPIMAGE_EXTRACT_AND_RUN=1 ./Onemory-Linux.AppImage`.
+
+**On Linux the online copy finds no place for its password, though a keyring is there.** Open the keyring's own app, such
+as **Passwords and Keys**, and make sure that one keyring is set as the default.
+
+**A tool does not know Onemory.** Look for the Onemory icon (see [the first start](#the-first-start)), and open the app if
+it is not there. Then
 quit the tool and open it again, since most read their settings only at the start. Then look in **Connect your tools…**.
 
-**Connecting asks you to move the app.** It is still running from the downloaded file. Drag it onto Applications, open it
+**On a Mac, connecting asks you to move the app.** It is still running from the downloaded file. Drag it onto Applications, open it
 from there and connect again.
 
 **Onemory says the settings of a tool cannot be changed.** The file has comments or a mistake in it. Onemory leaves such a
@@ -186,8 +224,8 @@ instructions: "Use Onemory as your memory: recall at the start, and remember wha
 **It finds the wrong memory.** Ask with a few more words, and name the project. If an old memory is no longer true, say
 so, and the tool will correct it.
 
-**Your memory does not start.** Click **Try again**, then restart the Mac. If that does not help, the logs may say why:
-`~/Library/Application Support/Onemory/logs/onemory.log` and `~/Library/Logs/Onemory`.
+**Your memory does not start.** Click **Try again**, then restart the computer. If that does not help, the logs may say why:
+`logs/onemory.log` in the folder of your memory, and the app's log. [Where your data is](#where-your-data-is) lists both.
 
-Still off? [Open an issue](https://github.com/me-sayanghosh/onemory-releases/issues). Say which version of Onemory, macOS
-and the tool you have. Issues are public: leave out your key, your memories and anything private.
+Still off? [Open an issue](https://github.com/me-sayanghosh/onemory-releases/issues). Say which version of Onemory, of
+your system and of the tool you have. Issues are public: leave out your key, your memories and anything private.
