@@ -79,35 +79,73 @@ function Write-Text([string]$Path, [string]$Text) {
   $null = New-Item -ItemType Directory -Force (Split-Path $Path)
   [IO.File]::WriteAllText($Path, $Text)
 }
-Add-Type -AssemblyName System.Drawing
-Add-Type -Namespace Try -Name Screen -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
-[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out RECT rect);
-public struct RECT { public int Left, Top, Right, Bottom; }
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public class TryWindow { public IntPtr Handle; public string Title; public string Kind; public int Left, Top, Width, Height; }
+public static class TryScreen {
+  delegate bool Each(IntPtr window, IntPtr nothing);
+  struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr nothing);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  public static TryWindow[] Of(uint program) {
+    var found = new List<TryWindow>();
+    EnumWindows((window, nothing) => {
+      uint process; GetWindowThreadProcessId(window, out process);
+      if (process != program || !IsWindowVisible(window)) return true;
+      var title = new StringBuilder(300); var kind = new StringBuilder(300); Rect at;
+      GetWindowText(window, title, 300); GetClassName(window, kind, 300); GetWindowRect(window, out at);
+      found.Add(new TryWindow { Handle = window, Title = title.ToString(), Kind = kind.ToString(), Left = at.Left, Top = at.Top, Width = at.Right - at.Left, Height = at.Bottom - at.Top });
+      return true;
+    }, IntPtr.Zero);
+    return found.ToArray();
+  }
+}
 '@
-$null = [Try.Screen]::SetProcessDPIAware()
-function Save-Picture([string]$Name) {
-  $Shown = Wait-Until 30 { Get-Running "onemory-desktop" | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
-  if (-not $Shown) { Check $false "a window is there for the picture $Name"; return }
-  $null = [Try.Screen]::SetForegroundWindow($Shown.MainWindowHandle)
-  Start-Sleep -Seconds 3
-  $Rect = New-Object Try.Screen+RECT
-  $null = [Try.Screen]::GetWindowRect($Shown.MainWindowHandle, [ref]$Rect)
-  $Size = New-Object Drawing.Size(($Rect.Right - $Rect.Left), ($Rect.Bottom - $Rect.Top))
-  $Picture = New-Object Drawing.Bitmap($Size.Width, $Size.Height)
+$null = [TryScreen]::SetProcessDPIAware()
+$Screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+function Get-Windows { Get-Running "onemory-desktop" | ForEach-Object { [TryScreen]::Of($_.Id) } }
+# The app also has two windows of 16 x 16 that nobody sees. The dashboard is wider than the app's own window.
+function Get-AppWindow { Get-Windows | Where-Object { $_.Title -eq "Onemory" -and $_.Width -gt 300 } | Sort-Object Width -Descending | Select-Object -First 1 }
+function Save-Screen([string]$Name, [int]$Left = 0, [int]$Top = 0, [int]$Width = $Screen.Width, [int]$Height = $Screen.Height) {
+  $Picture = New-Object Drawing.Bitmap($Width, $Height)
   $Graphics = [Drawing.Graphics]::FromImage($Picture)
-  $Graphics.CopyFromScreen($Rect.Left, $Rect.Top, 0, 0, $Size)
+  $Graphics.CopyFromScreen($Left, $Top, 0, 0, $Picture.Size)
+  $Graphics.Dispose()
   $Picture.Save((Join-Path $Pictures "$Name.png"), [Drawing.Imaging.ImageFormat]::Png)
   # One colour all over is a window that shows nothing.
   $Colours = @{}
-  for ($x = 10; $x -lt $Size.Width; $x += 23) { for ($y = 40; $y -lt $Size.Height; $y += 23) { $Colours[$Picture.GetPixel($x, $y).ToArgb()] = 1 } }
-  Check ($Colours.Count -gt 5) "the window shows something, see $Name.png ($($Size.Width) x $($Size.Height), $($Colours.Count) colours)"
-  $Graphics.Dispose(); $Picture.Dispose()
+  for ($x = 10; $x -lt $Width; $x += 23) { for ($y = 60; $y -lt $Height; $y += 23) { $Colours[$Picture.GetPixel($x, $y).ToArgb()] = 1 } }
+  $Picture.Dispose()
+  $Colours.Count
 }
-function Start-App {
-  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port"
-  try { Start-Process -FilePath $Desktop } finally { Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS }
+function Save-Picture([string]$Name, [int]$AtLeast = 0) {
+  $Shown = Wait-Until 40 { Get-AppWindow | Where-Object { $_.Width -gt $AtLeast } }
+  if (-not $Shown) { Check $false "a window is there for the picture $Name"; return }
+  $null = [TryScreen]::SetForegroundWindow($Shown.Handle)
+  Start-Sleep -Seconds 4
+  $Left = [Math]::Max(0, $Shown.Left); $Top = [Math]::Max(0, $Shown.Top)
+  $Width = [Math]::Min($Screen.Width, $Shown.Left + $Shown.Width) - $Left
+  $Height = [Math]::Min($Screen.Height, $Shown.Top + $Shown.Height) - $Top
+  $Colours = Save-Screen $Name $Left $Top $Width $Height
+  Check ($Colours -gt 5) "the window shows something, see $Name.png ($($Shown.Width) x $($Shown.Height), $Colours colours)"
+}
+# WebView2 opens its debugging port for a program that runs as an administrator, as everything does on GitHub's
+# computers, only when this key says so, and for any other only when the environment does.
+$PortKey = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+$PortArgument = "--remote-debugging-port=$Port"
+$Administrator = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+function Get-WebViews { @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object { "$($_.CommandLine)".Contains("dev.onemory.desktop") }) }
+function Start-App { Start-Process -FilePath $Desktop }
+function Stop-App {
+  Get-Running "onemory-desktop" | Stop-Process -Force
+  Check (Wait-Until 30 { -not (Get-WebViews) }) "nothing of its window is left when the app is killed"
 }
 
 # Before anything: this is no place to run it when somebody uses Onemory here.
@@ -126,6 +164,13 @@ Write-Text $ClaudeHooks '{"model":"mine"}'
 Write-Text $Cursor '{"mcpServers":{"mine":{"command":"mine"}}}'
 Write-Text $Codex "[mcp_servers.mine]`ncommand = 'C:\tools\mine.exe'`n"
 
+if ($Administrator) {
+  $null = New-Item -Force $PortKey
+  $null = New-ItemProperty -Force $PortKey -Name "onemory-desktop.exe" -Value $PortArgument
+} else {
+  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $PortArgument
+}
+
 try {
   Write-Host "`nInstalling"
   Check ((Invoke-Program $Installer @("/S") 300) -eq 0) "the installer ends well, without a question and without an administrator"
@@ -141,14 +186,16 @@ try {
   Write-Host "`nThe memory by itself"
   & $Node $TryApp $App $Says.ProductVersion
   Check ($LASTEXITCODE -eq 0) "try-app.mjs is content"
-  Get-Running "onemory-desktop" | Stop-Process -Force
+  $null = Wait-Until 30 { -not (Get-Running "onemory-desktop") -and -not (Get-WebViews) }
 
   Write-Host "`nThe first start"
   Start-App
   Save-Picture "1-welcome"
   & $Node (Join-Path $PSScriptRoot "try-windows-app.mjs") $Port first
   Check ($LASTEXITCODE -eq 0) "the app does what its buttons say"
-  Check (Test-Healthy) "the memory runs, in $Data"
+  Save-Picture "2-settings"
+  if (-not (Wait-Until 20 { Test-Healthy })) { throw "the memory does not run in $Data" }
+  Check $true "the memory runs, in $Data"
   $Server = Get-Server
   $Engine = Get-CimInstance Win32_Process -Filter "ProcessId = $($Server.pid)"
   $Parent = Get-Running "onemory-desktop" | Select-Object -First 1
@@ -161,6 +208,10 @@ try {
   Check (-not @($Acl | Where-Object { $_ -notin $Mine, "S-1-5-18", "S-1-5-32-544" })) "only this person, the administrators and Windows can read the key"
   $null = Invoke-Memory "/capture" @{ content = "The bicycle lock opens with the year of the first moon landing."; source = "try" }
   Check ((Invoke-Memory "/count").count -ge 1) "it holds a memory"
+
+  & $Node (Join-Path $PSScriptRoot "try-windows-app.mjs") $Port memory
+  Check ($LASTEXITCODE -eq 0) "the memory opens in a window of its own"
+  Save-Picture "3-memory" 1000
 
   Write-Host "`nThe tools"
   $Entry = (Get-Content -Raw $ClaudeDesktop | ConvertFrom-Json).mcpServers
@@ -194,11 +245,36 @@ try {
   $Second = Start-Process -FilePath $Desktop -PassThru
   Check ($Second.WaitForExit(20000)) "a second Onemory gives way to the first"
   Check ((Get-Running "onemory-desktop").Count -eq 1) "one Onemory runs"
-  Save-Picture "2-memory"
   $OldPid = (Get-Server).pid
   Get-Running "onemory-desktop" | Stop-Process -Force
   Check (Wait-Until 15 { -not (Get-Process -Id $OldPid -ErrorAction SilentlyContinue) }) "the memory ends when the app is killed"
   Check (-not (Test-Path (Join-Path $Data "server.json"))) "and closes its files before it does"
+
+  Write-Host "`nA window that cannot open"
+  $null = Wait-Until 30 { -not (Get-WebViews) }
+  # A file where WebView2 wants its folder.
+  $WebFolder = Join-Path $env:LOCALAPPDATA "dev.onemory.desktop\EBWebView"
+  Rename-Item $WebFolder "EBWebView-kept"
+  Write-Text $WebFolder "in the way"
+  Start-App
+  Check (Wait-Until 60 { Test-Healthy }) "the memory runs without the window"
+  Start-Sleep -Seconds 4
+  Check (-not (Get-AppWindow)) "the window does not open while something is in its way"
+  Remove-Item $WebFolder
+  Rename-Item (Join-Path $env:LOCALAPPDATA "dev.onemory.desktop\EBWebView-kept") "EBWebView"
+  Check (Wait-Until 20 { Get-AppWindow }) "it opens by itself when the way is free"
+  Save-Picture "4-after-waiting"
+  Stop-App
+  Rename-Item $WebFolder "EBWebView-kept"
+  Write-Text $WebFolder "in the way"
+  Start-App
+  $Says = Wait-Until 60 { Get-Windows | Where-Object { $_.Kind -eq "#32770" } | Select-Object -First 1 }
+  Check $Says "a message says so when it stays that way: $($Says.Title)"
+  $null = Save-Screen "5-message"
+  Get-Running "onemory-desktop" | Stop-Process -Force
+  $null = Wait-Until 30 { -not (Get-WebViews) }
+  Remove-Item $WebFolder
+  Rename-Item (Join-Path $env:LOCALAPPDATA "dev.onemory.desktop\EBWebView-kept") "EBWebView"
 
   Write-Host "`nInstalling over a running app"
   Start-App
@@ -213,6 +289,7 @@ try {
   Check ((Get-Value $RunKey "Onemory") -eq $Run) "it still opens at login"
   Start-App
   Check (Wait-Until 60 { Test-Healthy }) "the app starts after the update"
+  Save-Picture "6-after-update" 1000
   Check ((Invoke-Memory "/count").count -ge 1) "and the memory is still there"
 
   Write-Host "`nUninstalling while it runs"
@@ -231,12 +308,16 @@ try {
   Check ((Test-Path (Join-Path $Data "memory.db")) -and (Test-Path (Join-Path $Data "token"))) "the memories are still in $Data"
 } catch {
   Check $false "it went on to the end: $_ $($_.ScriptStackTrace)"
+} finally {
+  if ($Administrator) { Remove-Item -Recurse -Force $PortKey -ErrorAction SilentlyContinue }
 }
 
 if ($script:Failed) {
+  $null = Save-Screen "9-at-the-end"
+  Get-Windows | ForEach-Object { Write-Host "window '$($_.Title)', $($_.Kind), $($_.Width) x $($_.Height)" }
   # The app takes keys and addresses out of its log. The memory in here is the one made above.
   foreach ($Log in (Join-Path $App "logs\onemory.log"), (Join-Path $Data "logs\onemory.log")) {
-    if (Test-Path $Log) { Write-Host "`n$Log"; Get-Content $Log -Tail 60 }
+    if (Test-Path $Log) { Write-Host "`n$Log"; Get-Content $Log -Tail 60 } else { Write-Host "`nThere is no $Log" }
   }
   Write-Host "`n$($script:Failed) FAILED"
   exit 1

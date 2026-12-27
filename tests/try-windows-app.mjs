@@ -1,8 +1,9 @@
 // Presses what a person presses in the app's own window on Windows, through the debugging port that WebView2 opens
 // when try-windows.ps1 asks for it. What came of it in the files of the tools is for try-windows.ps1 to see.
 //
-//   onemory-node.exe try-windows-app.mjs <port> first
-const port = process.argv[2];
+//   onemory-node.exe try-windows-app.mjs <port> first     up to its settings, which stay on the screen
+//   onemory-node.exe try-windows-app.mjs <port> memory    opens the dashboard
+const [port, part] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function check(ok, what) {
@@ -42,6 +43,10 @@ async function connect({ webSocketDebuggerUrl }) {
 try {
   const run = await connect(await page());
   const invoke = (command, args = {}) => run(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
+  if (part === "memory") {
+    await invoke("open_memory");
+    process.exit(0);
+  }
   let words = "";
   for (let n = 0; n < 40 && !words; n++, await sleep(250)) words = await run("document.body.innerText.trim()");
   check(words.includes("Onemory") || words.length > 40, "the window has words in it");
@@ -59,7 +64,6 @@ try {
   let settings = "";
   for (let n = 0; n < 40 && !/Explorer|Esplora/.test(settings); n++, await sleep(250)) settings = await run("document.body.innerText").catch(() => "");
   check(/File Explorer|Esplora file/.test(settings) && !/Finder|menu bar/.test(settings), "its settings use the words of Windows");
-  await invoke("open_memory");
   process.exit(0);
 } catch (e) {
   console.log(`FAILED  ${e.message}`);
