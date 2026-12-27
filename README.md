@@ -6,7 +6,8 @@ Downloads for Onemory, one memory for every AI tool you use. Tell one tool somet
 It is kept in a file on your own computer, and it needs no account and no internet.
 
 **[Download](https://github.com/me-sayanghosh/onemory-releases/releases/latest)** ·
-[Guide](GUIDE.md)
+[Guide](GUIDE.md) ·
+[onemory.pages.dev](https://onemory.pages.dev)
 
 ## Install
 
