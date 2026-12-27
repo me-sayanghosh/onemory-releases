@@ -3,7 +3,6 @@
 //
 //   onemory-node.exe try-windows-app.mjs <port> first     up to its settings, which stay on the screen
 //   onemory-node.exe try-windows-app.mjs <port> memory    opens the dashboard
-//   onemory-node.exe try-windows-app.mjs <port> shows     waits until the dashboard is on the screen, with words in it
 const [port, part] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -12,12 +11,12 @@ function check(ok, what) {
   console.log(`ok  ${what}`);
 }
 
-/** The app's own page, or the dashboard, which has none of the app's commands. */
-async function page(address = /tauri\.localhost/) {
+/** The app's own page. The dashboard has none of these commands. */
+async function page() {
   for (let n = 0; n < 120; n++) {
     try {
       const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      const found = pages.find((p) => p.type === "page" && address.test(p.url));
+      const found = pages.find((p) => p.type === "page" && /tauri\.localhost/.test(p.url));
       if (found) return found;
     } catch { /* not yet */ }
     await sleep(500);
@@ -42,13 +41,6 @@ async function connect({ webSocketDebuggerUrl }) {
 }
 
 try {
-  if (part === "shows") {
-    const run = await connect(await page(/^http:\/\/127\.0\.0\.1:\d+\//));
-    let words = "";
-    for (let n = 0; n < 60 && words.length < 80; n++, await sleep(250)) words = await run("document.visibilityState === 'visible' ? document.body.innerText.trim() : ''").catch(() => "");
-    check(words.length >= 80, `the dashboard shows ${JSON.stringify(words.slice(0, 60))}`);
-    process.exit(0);
-  }
   const run = await connect(await page());
   const invoke = (command, args = {}) => run(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
   if (part === "memory") {

@@ -80,13 +80,14 @@ function Write-Text([string]$Path, [string]$Text) {
   $null = New-Item -ItemType Directory -Force (Split-Path $Path)
   [IO.File]::WriteAllText($Path, $Text)
 }
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
 Add-Type @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
 public class TryWindow { public IntPtr Handle; public string Title; public string Kind; public int Left, Top, Width, Height; }
 public static class TryScreen {
   delegate bool Each(IntPtr window, IntPtr nothing);
   struct Rect { public int Left, Top, Right, Bottom; }
+  struct Place { public int X, Y; }
   [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr nothing);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
@@ -95,6 +96,10 @@ public static class TryScreen {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Place place);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, uint which);
+  // Whether a person sees this window at that place, and not another one before it.
+  public static bool Sees(IntPtr window, int x, int y) { var at = new Place(); at.X = x; at.Y = y; return GetAncestor(WindowFromPoint(at), 2) == window; }
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr one, IntPtr two);
   public static void Close(IntPtr window) { PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero); }
   public static TryWindow[] Of(uint program) {
@@ -136,6 +141,7 @@ function Save-Picture([string]$Name, [int]$AtLeast = 0) {
   $Left = [Math]::Max(0, $Shown.Left); $Top = [Math]::Max(0, $Shown.Top)
   $Width = [Math]::Min($Screen.Width, $Shown.Left + $Shown.Width) - $Left
   $Height = [Math]::Min($Screen.Height, $Shown.Top + $Shown.Height) - $Top
+  if (-not [TryScreen]::Sees($Shown.Handle, $Left + $Width / 2, $Top + $Height / 2)) { Check $false "the window for $Name is before the others" }
   $Colours = Save-Screen $Name $Left $Top $Width $Height
   Check ($Colours -gt 5) "the window shows something, see $Name.png ($($Shown.Width) x $($Shown.Height), $Colours colours)"
 }
@@ -145,6 +151,20 @@ $PortKey = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArg
 $PortArgument = "--remote-debugging-port=$Port"
 $Administrator = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 function Get-WebViews { @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object { "$($_.CommandLine)".Contains("dev.onemory.desktop") }) }
+# What the window says, asked of Windows the way a screen reader does. The debugging port is no help after a quick
+# restart: the browser of the window before may still have it.
+function Get-Words($Window) {
+  $All = [Windows.Automation.AutomationElement]::FromHandle($Window.Handle).FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+  @($All | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join " / "
+}
+# The dashboard on the screen, signed in, in a window other than $Not.
+function Get-Dashboard($Not = [IntPtr]::Zero) {
+  $Window = Get-AppWindow
+  if (-not $Window -or $Window.Handle -eq $Not) { return }
+  $null = [TryScreen]::SetForegroundWindow($Window.Handle)
+  $Words = Get-Words $Window
+  if ($Words.Contains("Kanban") -and -not $Words.Contains("access token") -and [TryScreen]::Sees($Window.Handle, 600, 400)) { $Window }
+}
 function Get-Message { Get-Windows | Where-Object { $_.Kind -eq "#32770" } | Select-Object -First 1 }
 function Get-WebViewMessage { Get-WebViews | ForEach-Object { [TryScreen]::Of($_.ProcessId) } | Where-Object { $_.Kind -eq "#32770" -or $_.Title -match "data directory" } | Select-Object -First 1 }
 function Start-App { Start-Process -FilePath $Desktop }
@@ -257,12 +277,29 @@ try {
   Check (-not (Test-Path (Join-Path $Data "server.json"))) "and closes its files before it does"
 
   Write-Host "`nQuick restarts"
-  foreach ($Time in 1..3) {
+  # Many, because it was a matter of milliseconds whether the window came at all.
+  $Came = 0
+  foreach ($Time in 1..12) {
     Start-App
-    & $Node $TryPage $Port shows
-    Check ($LASTEXITCODE -eq 0) "start ${Time}: the memory is in the window"
-    if ($Time -lt 3) { Get-Running "onemory-desktop" | Stop-Process -Force }
+    if (Wait-Until 25 { Get-Dashboard }) { $Came++ }
+    if ($Time -lt 12) { Get-Running "onemory-desktop" | Stop-Process -Force }
   }
+  Check ($Came -eq 12) "the memory was in the window after $Came of 12 quick restarts"
+  Stop-App
+
+  Write-Host "`nA memory at another address"
+  # Another program has the usual port when Onemory starts, and has gone when the memory starts again.
+  $Other = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 4277)
+  $Other.Start()
+  Start-App
+  $Window = Wait-Until 60 { Get-Dashboard }
+  $Before = Get-Server
+  Check ($Window -and $Before.url -notmatch ":4277$") "the memory is in the window, at $($Before.url)"
+  $Other.Stop()
+  Stop-Process -Id $Before.pid -Force
+  $After = Wait-Until 60 { $Now = Get-Server; if ($Now.pid -ne $Before.pid -and (Test-Healthy)) { $Now } }
+  Check ($After.url -match ":4277$") "started again, it is at $($After.url)"
+  if ($After.url -ne $Before.url) { Check (Wait-Until 30 { Get-Dashboard $Window.Handle }) "and in a new window at that address" }
   Stop-App
 
   Write-Host "`nA window that cannot open"
@@ -283,14 +320,14 @@ try {
   Start-Sleep -Seconds 2
   Check (-not (Get-WebViewMessage)) "and WebView2 does not say it again"
   Check (-not (Get-AppWindow | Where-Object { $_.Kind -eq "Tauri Window" })) "no empty window stays"
+  Check ($Ours -and [TryScreen]::Sees($Ours.Handle, $Ours.Left + $Ours.Width / 2, $Ours.Top + $Ours.Height / 2)) "its message is before the other windows"
   $null = Save-Screen "5-message"
   Check (Wait-Until 20 { -not (Get-WebViews) }) "nothing of WebView2 stays"
   Remove-Item $WebFolder
   Rename-Item (Join-Path $env:LOCALAPPDATA "dev.onemory.desktop\EBWebView-kept") "EBWebView"
   if ($Ours) { [TryScreen]::Close($Ours.Handle) }
   Start-App
-  & $Node $TryPage $Port shows
-  Check ($LASTEXITCODE -eq 0) "when the way is free, opening Onemory again shows the memory"
+  Check (Wait-Until 40 { Get-Dashboard }) "when the way is free, opening Onemory again shows the memory"
   Stop-App
 
   Write-Host "`nInstalling over a running app"
@@ -305,7 +342,7 @@ try {
   Check ((& $Node --version) -match "^v\d+") "the new files are whole"
   Check ((Get-Value $RunKey "Onemory") -eq $Run) "it still opens at login"
   Start-App
-  Check (Wait-Until 60 { Test-Healthy }) "the app starts after the update"
+  Check (Wait-Until 60 { Get-Dashboard }) "the app starts after the update, with the memory in the window"
   Save-Picture "6-after-update" 1000
   Check ((Invoke-Memory "/count").count -ge 1) "and the memory is still there"
 
